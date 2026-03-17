@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Dashboard</title>
+</head>
+<body>
+
+<h1>Admin Dashboard</h1>
+
+<h2>Pending Human Review</h2>
+<table border="1">
+<tr>
+    <th>ID</th>
+    <th>Claim Amount</th>
+    <th>Status</th>
+</tr>
+
+{% for claim in claims %}
+    {% if claim.status == "PENDING_HUMAN_REVIEW" %}
+    <tr style="background-color:#fff3cd;">
+        <td>{{ claim.id }}</td>
+        <td>{{ claim.total_claim_amount }}</td>
+        <td>{{ claim.status }}</td>
+    </tr>
+    {% endif %}
+{% endfor %}
+</table>
+
+<h2>Rejected Claims</h2>
+<table border="1">
+<tr>
+    <th>ID</th>
+    <th>Claim Amount</th>
+    <th>Reason</th>
+</tr>
+
+{% for claim in claims %}
+    {% if claim.status == "REJECTED" %}
+    <tr style="background-color:#f8d7da;">
+        <td>{{ claim.id }}</td>
+        <td>{{ claim.total_claim_amount }}</td>
+        <td>{{ claim.rejected_reason }}</td>
+    </tr>
+    {% endif %}
+{% endfor %}
+</table>
+
+<h2>Approved Claims</h2>
+<table border="1">
+<tr>
+    <th>ID</th>
+    <th>Claim Amount</th>
+</tr>
+
+{% for claim in claims %}
+    {% if claim.status == "APPROVED" %}
+    <tr style="background-color:#d4edda;">
+        <td>{{ claim.id }}</td>
+        <td>{{ claim.total_claim_amount }}</td>
+    </tr>
+    {% endif %}
+{% endfor %}
+</table>
+
+</body>
+</html>

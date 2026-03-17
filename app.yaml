@@ -1,0 +1,23 @@
+# runtime: python311
+# #runtime: python310
+
+# entrypoint: gunicorn -b :$PORT app:app
+
+# beta_settings:
+#   cloud_sql_instances: gcphic-projectid:us-central1:gchic-db
+
+### Enhanced for cloud deployment
+
+runtime: python311
+
+entrypoint: gunicorn -b :$PORT app:app
+
+env_variables:
+  JWT_SECRET: supersecretkey
+  INSTANCE_CONNECTION_NAME: gcphic-projectid:us-central1:gchic-db
+  DB_USER: postgres
+  DB_PASS: password
+  DB_NAME: claims_db
+
+beta_settings:
+  cloud_sql_instances: gcphic-projectid:us-central1:gchic-db

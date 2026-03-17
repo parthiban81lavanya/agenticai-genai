@@ -1,0 +1,33 @@
+
+#python -m pip install --upgrade pip
+#pip install psycopg2-binary
+
+Flask==2.3.3
+#PyJWT==2.8.0
+Werkzeug==2.3.7
+psycopg2-binary==2.9.6
+gunicorn==21.2.0
+#numpy==1.26.0
+numpy==1.26.4
+pandas==2.1.1
+xgboost==2.0.3
+scikit-learn==1.3.2
+Jinja2==3.1.3
+joblib==1.3.2
+python-dotenv==1.0.1
+sqlalchemy==2.0.25
+
+#pyjwt==2.8.0
+PyJWT==2.11.0
+#openai==1.30.1
+#openai==1.55.3
+#httpx==0.28.1
+#google-generativeai
+google-generativeai==0.5.4
+
+
+
+#To run docker, requirements, models, database file, updated dev agent for saved model
+
+
+#To run in serverless GCP - app.yaml and .gccloudignore files to be added to the project folder.
