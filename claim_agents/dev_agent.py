@@ -55,7 +55,8 @@ class DevAgent:
             #model="gemini-1.5-flash",        #stable version
             #model="gemini-1.5-pro-latest", 
             temperature=0,
-            google_api_key=os.getenv("GEMINI_API_KEY") 
+            #google_api_key=os.getenv("GEMINI_API_KEY") 
+            api_key=os.getenv("GEMINI_API_KEY")
         )
 
         self.prompt = ChatPromptTemplate.from_template("""
