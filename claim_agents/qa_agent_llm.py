@@ -1,134 +1,169 @@
 from dotenv import load_dotenv
 import os
 import json
-#from openai import OpenAI
+import re
 import google.generativeai as genai
 
 load_dotenv()
 
 
 class QAAgentLLM:
-#use this for OpenAI
-    # def __init__(self):
-    #     api_key = os.getenv("OPENAI_API_KEY")
-    #     if not api_key:
-    #         print("WARNING: OPENAI_API_KEY not found. LLM will not run.")
-    #     self.client = OpenAI(api_key=api_key)
 
-#use this for google api
     def __init__(self):
         api_key = os.getenv("GEMINI_API_KEY")
 
         if not api_key:
             print("WARNING: GEMINI_API_KEY not found. LLM will not run.")
 
-        genai.configure(api_key=api_key)
-        #self.model = genai.GenerativeModel("gemini-1.5-flash")
-        self.model = genai.GenerativeModel("gemini-1.5-pro-latest")
+        #  Use REST to avoid gRPC issues
+        genai.configure(api_key=api_key, transport="rest")
 
-    def validate(self, claim, dev_result):
+        self.model = genai.GenerativeModel("gemini-2.5-flash-lite")
+
+    # ---------------------------------------
+    # SUPPORT DICT + OBJECT
+    # ---------------------------------------
+    def _get(self, claim, field):
+        if isinstance(claim, dict):
+            return claim.get(field)
+        return getattr(claim, field, None)
+
+    # ---------------------------------------
+    # SAFE JSON EXTRACTOR
+    # ---------------------------------------
+    def _extract_json(self, text):
+        try:
+            text = re.sub(r"```json|```", "", text).strip()
+            match = re.search(r"\{.*\}", text, re.DOTALL)
+
+            if match:
+                return json.loads(match.group())
+
+            return json.loads(text)
+
+        except Exception:
+            raise ValueError("Failed to parse JSON from LLM response")
+
+    # ---------------------------------------
+    # FALLBACK LOGIC
+    # ---------------------------------------
+    def _fallback(self, fraud_score):
+
+        if fraud_score > 0.90:
+            return {
+                "status": "REJECTED",
+                "risk_level": "HIGH",
+                "needs_human_approval": False,
+                "reasoning": "High fraud score detected (fallback)."
+            }
+
+        elif fraud_score > 0.75:
+            return {
+                "status": "PENDING_HUMAN_REVIEW",
+                "risk_level": "HIGH",
+                "needs_human_approval": True,
+                "reasoning": "High risk - manual review required."
+            }
+
+        elif fraud_score > 0.60:
+            return {
+                "status": "PENDING_HUMAN_REVIEW",
+                "risk_level": "MEDIUM",
+                "needs_human_approval": True,
+                "reasoning": "Moderate fraud score (fallback)."
+            }
+
+        else:
+            return {
+                "status": "APPROVED",
+                "risk_level": "LOW",
+                "needs_human_approval": False,
+                "reasoning": "Low fraud score (fallback)."
+            }
+
+    # ---------------------------------------
+    # MAIN VALIDATION FUNCTION
+    # ---------------------------------------
+    def validate(self, claim, dev_result, call_QALLM):
 
         fraud_score = dev_result.get("fraud_score", 0)
-        dev_decision = dev_result.get("decision", "APPROVED")
+        dev_decision = dev_result.get("decision", "UNKNOWN")
+        print("LLM QA is called to generate the reason")
+        print(f"\n[QA] call_qa_llm = {call_QALLM}")
 
+        # ---------------------------------------
+        # HARD GATE (IMPORTANT)
+        # ---------------------------------------
+        if call_QALLM is not True:
+            print(f"\n[QA] call_qa_llm (raw) = {call_QALLM}, type = {type(call_QALLM)}")
+            print("[QA] Skipped → Using fallback")
+            return self._fallback(fraud_score)
+
+        # ---------------------------------------
+        # EXTRACT CLAIM DATA
+        # ---------------------------------------
+        claim_amount = self._get(claim, "total_claim_amount")
+        premium = self._get(claim, "policy_annual_premium")
+        age = self._get(claim, "insured_age")
+        severity = self._get(claim, "incident_severity")
+        prev_claims = self._get(claim, "previous_claims_count")
+        hospital_risk = self._get(claim, "hospital_risk_score")
+
+        # ---------------------------------------
+        # PROMPT
+        # ---------------------------------------
         prompt = f"""
 You are a senior Insurance QA Analyst.
 
-Review the following claim:
+Analyze this claim and return ONLY valid JSON.
 
-Claim Amount: {claim.total_claim_amount}
-Premium: {claim.policy_annual_premium}
-Age: {claim.insured_age}
-Incident Severity: {claim.incident_severity}
-Previous Claims: {claim.previous_claims_count}
-Hospital Risk: {claim.hospital_risk_score}
+Claim:
+- Amount: {claim_amount}
+- Premium: {premium}
+- Age: {age}
+- Severity: {severity}
+- Previous Claims: {prev_claims}
+- Hospital Risk: {hospital_risk}
+
 Fraud Score: {fraud_score}
 Dev Decision: {dev_decision}
 
-Return ONLY valid JSON in this format:
+Return STRICT JSON:
 
 {{
-    "status": "APPROVED or REJECTED",
+    "status": "APPROVED or REJECTED or PENDING",
     "risk_level": "LOW or MEDIUM or HIGH",
     "needs_human_approval": true or false,
     "reasoning": "short explanation"
 }}
-
-Rules:
-- Fraud score > 0.85 → REJECTED
-- Fraud score between 0.6–0.85 → needs_human_approval true
-- Very high claim ratio → HIGH risk
-- Otherwise APPROVED
 """
 
+        # ---------------------------------------
+        # LLM CALL
+        # ---------------------------------------
         try:
+            print("\n[QA] Calling Gemini LLM...")
 
-            print("\n==============================")
-            print("PROMPT SENT TO LLM:")
-            print(prompt)
-            print("==============================\n")
+            response = self.model.generate_content(prompt)
+            content = response.text.strip()
 
-            print("Calling GenAI LLM for QA validation...")
+            print("\n[QA] RAW OUTPUT:\n", content)
 
-            # response = self.client.chat.completions.create(
-            #     model="gpt-4o-mini",
-            #     temperature=0,
-            #     response_format={"type": "json_object"},
-            #     messages=[
-            #         {"role": "system", "content": "You are an insurance QA expert."},
-            #         {"role": "user", "content": prompt}
-            #     ]
-            # )
-
-            response = self.model.generate_content(prompt) #updated for GenAI
-
-            # content = response.choices[0].message.content
-
-            content = response.text #udpated for GenAI
-
-            print("\n==============================")
-            print("LLM RAW OUTPUT:")
-            print(content)
-            print("==============================\n")
-
-            qa_result = json.loads(content.strip())
+            qa_result = self._extract_json(content)
 
         except Exception as e:
+            print("[QA] LLM Error:", e)
+            print("[QA] Using fallback rules...")
+            qa_result = self._fallback(fraud_score)
 
-            print("LLM QA Error:", e)
-            print("Using rule-based fallback...")
-
-            # Safe rule-based fallback
-            if fraud_score > 0.85:
-                qa_result = {
-                    "status": "REJECTED",
-                    "risk_level": "HIGH",
-                    "needs_human_approval": False,
-                    "reasoning": "High fraud score detected by fallback rule."
-                }
-
-            elif fraud_score > 0.6:
-                qa_result = {
-                    "status": "PENDING",
-                    "risk_level": "MEDIUM",
-                    "needs_human_approval": True,
-                    "reasoning": "Moderate fraud score requires human review."
-                }
-
-            else:
-                qa_result = {
-                    "status": "APPROVED",
-                    "risk_level": "LOW",
-                    "needs_human_approval": False,
-                    "reasoning": "Low fraud score fallback approval."
-                }
-
-        # Final Safety Defaults
+        # ---------------------------------------
+        # SAFETY DEFAULTS
+        # ---------------------------------------
         qa_result.setdefault("status", "PENDING")
         qa_result.setdefault("risk_level", "MEDIUM")
-        qa_result.setdefault("needs_human_approval", True)
+        qa_result.setdefault("needs_human_approval", False)
         qa_result.setdefault("reasoning", "QA validation completed")
 
-        print("\nFinal QA Result:", qa_result)
+        print("\n[QA] Final Result:", qa_result)
 
         return qa_result

@@ -1,159 +1,257 @@
+import inspect
+from typing import TypedDict, Dict, Any
+
+from langgraph.graph import StateGraph
+
+# Import your agents
 from claim_agents.dev_agent import DevAgent
 from claim_agents.qa_agent import QAAgent
 from claim_agents.qa_agent_llm import QAAgentLLM
 from claim_agents.human_agent import HumanAgent
 from claim_agents.audit_agent import AuditAgent
-import inspect
 
 
+# ====================================================
+# GRAPH STATE
+# ====================================================
+class ClaimState(TypedDict):
+    claim: Dict[str, Any]
+
+    dev_result: Dict[str, Any]
+    qa_result: Dict[str, Any]
+
+    decision_agent: str
+    final_status: str
+    risk_level: str
+    fraud_score: float
+    reject_reason: str
+
+    call_qa_llm: bool   #  FLAG
+
+
+# ====================================================
+# ORCHESTRATOR
+# ====================================================
 class Orchestrator:
 
     print("DevAgent loaded from:", inspect.getfile(DevAgent))
 
     def __init__(self):
-
         self.dev_agent = DevAgent()
-
         self.rule_qa = QAAgent()
-        print("QAAgent loaded")
+        print("QA_Agent_loaded")
 
         self.llm_qa = QAAgentLLM()
-        print("QA_LLM_Agent loaded")
+        print("QA_LLM_Agent_loaded")
 
         self.human_agent = HumanAgent()
-        print("HumanAgent loaded")
+        print("Human_Agent_loaded")
 
         self.audit_agent = AuditAgent()
-        print("AuditAgent loaded")
+        print("Audit_Agent_loaded")
+
+        self.app = self._build_graph()
 
     # ====================================================
-    # MAIN AI PIPELINE
+    # NODE 1 → DEV (SET FLAG HERE )
     # ====================================================
-    def process_claim(self, claim):
+    def dev_node(self, state: ClaimState):
 
-        # -----------------------------------
-        # 1) Dev Agent (Fraud Detection ML)
-        # -----------------------------------
-        dev_result = self.dev_agent.evaluate_claim(claim)
+        dev_result = self.dev_agent.evaluate_claim(state["claim"])
 
-        dev_decision = dev_result.get("decision", "APPROVED")
-        fraud_score = dev_result.get("fraud_score", 0)
-        risk_level = dev_result.get("risk_level", "LOW")
+        risk = dev_result.get("risk_level", "LOW")
+        decision = dev_result.get("decision")
 
-        print("DevAgent Decision:", dev_decision)
-        print("Fraud Score:", fraud_score)
-        print("Risk Level:", risk_level)
+        # FLAG SET HERE (PERSISTS)
+        call_qa_llm = (risk == "MEDIUM" or decision == "REVIEW")
 
-        # -----------------------------------
-        # 2) ROUTING LOGIC
-        # -----------------------------------
-
-        # HIGH RISK → HUMAN AGENT
-        if risk_level == "HIGH" or dev_decision == "REVIEW":
-
-            print("Routing to HUMAN_AGENT")
-
-            qa_result = {
-                "status": "PENDING_HUMAN_REVIEW",
-                "risk_level": "HIGH",
-                "needs_human_approval": True,
-                "reasoning": "High fraud risk detected"
-            }
-     
-            decision_agent = "HUMAN_AGENT"
-            human_result = self.human_agent.review(claim, dev_result, qa_result)
-            #return human_result   # Code changed to continue the process
-            qa_result = human_result
-
-        # MEDIUM RISK → LLM QA
-        elif risk_level in ["MEDIUM", "HIGH"] or dev_decision == "REJECTED":
-        #elif dev_decision == "APPROVE":
-
-            print("Routing to QA_LLM_AGENT")
-
-            qa_result = self.llm_qa.validate(claim, dev_result)
-            decision_agent = "QA_LLM_AGENT"
-
-        # LOW RISK → RULE QA
-        else:
-
-            print("Routing to RULE_QA_AGENT")
-
-            qa_result = self.rule_qa.validate(claim, dev_result)
-            decision_agent = "RULE_QA_AGENT"
-
-        # -----------------------------------
-        # 3) Normalize QA Output
-        # -----------------------------------
-
-        qa_result.setdefault("status", "APPROVED")
-        qa_result.setdefault("needs_human_approval", False)
-        qa_result.setdefault("risk_level", risk_level)
-        qa_result.setdefault("reasoning", "")
-
-        qa_status = qa_result["status"]
-        needs_human_flag = qa_result["needs_human_approval"]
-        qa_reasoning = qa_result["reasoning"]
-
-        # -----------------------------------
-        # 4) FINAL DECISION ENGINE
-        # -----------------------------------
-        qa_status = qa_result["status"]
-        needs_human_flag = qa_result["needs_human_approval"]
-        qa_reasoning = qa_result.get("reject_reason") or qa_result.get("reasoning", "")
-
-        if qa_status == "REJECTED":
-            final_status = "REJECTED"
-            reject_reason = qa_reasoning
-
-        elif qa_status == "APPROVED_WITH_INVESTIGATION":
-            final_status = "APPROVED_WITH_INVESTIGATION"
-            reject_reason = qa_reasoning
-
-        elif needs_human_flag:
-            final_status = "PENDING_HUMAN_REVIEW"
-            reject_reason = qa_reasoning
-
-        else:
-            final_status = "APPROVED"
-            reject_reason = None
-
-        # -----------------------------------
-        # 5) AUDIT LOGGING
-        # -----------------------------------
-
-        self.audit_agent.log_decision(
-            claim,
-            dev_result,
-            qa_result,
-            final_status,
-            decision_agent
-        )
-
-        # -----------------------------------
-        # 6) FINAL RETURN
-        # -----------------------------------
+        print(f"[DEV NODE] Risk={risk}, Decision={decision}, call_qa_llm={call_qa_llm}")
 
         return {
-            "agent_used": decision_agent,
             "dev_result": dev_result,
-            "qa_result": qa_result,
-            "status": final_status,
-            "risk_level": risk_level,
-            "fraud_score": fraud_score,
-            "reject_reason": reject_reason,
-            "needs_human": final_status == "PENDING_HUMAN_REVIEW"
+            "risk_level": risk,
+            "fraud_score": dev_result.get("fraud_score", 0),
+            "call_qa_llm": call_qa_llm   # IMPORTANT
         }
 
     # ====================================================
-    #  HUMAN REVIEW ENTRY POINT
+    # ROUTER (ONLY ROUTING )
     # ====================================================
-    def process_human_review(self, claim, dev_result, qa_result):
+    def route_after_dev(self, state: ClaimState):
 
-        human_result = self.human_agent.review(
-            claim,
-            dev_result,
+        risk = state["risk_level"]
+        decision = state["dev_result"].get("decision")
+
+        if risk == "HIGH" or decision == "REJECT":
+            route = "human"
+
+        elif risk == "MEDIUM" or decision == "REVIEW":
+            route = "llm_qa"
+
+        else:
+            route = "rule_qa"
+
+        print(f"[ROUTER] Risk={risk}, Decision={decision}, Route={route}")
+
+        return route   # ONLY RETURN STRING
+
+    # ====================================================
+    # NODE 2A → HUMAN
+    # ====================================================
+    def human_node(self, state: ClaimState):
+
+        qa_result = {
+            "status": "PENDING_HUMAN_REVIEW",
+            "risk_level": "HIGH",
+            "needs_human_approval": True,
+            "reasoning": "High fraud risk detected"
+        }
+
+        result = self.human_agent.review(
+            state["claim"],
+            state["dev_result"],
             qa_result
         )
 
-        return human_result
+        return {
+            "qa_result": result,
+            "decision_agent": "HUMAN_AGENT"
+        }
+
+    # ====================================================
+    # NODE 2B → LLM QA (READ FLAG )
+    # ====================================================
+    def llm_node(self, state: ClaimState):
+
+        call_flag = state.get("call_qa_llm", False)
+
+        print(f"[LLM NODE] call_qa_llm = {call_flag}")
+
+        qa_result = self.llm_qa.validate(
+            state["claim"],
+            state["dev_result"],
+            call_flag   #  PASS FLAG
+        )
+
+        return {
+            "qa_result": qa_result,
+            "decision_agent": "QA_LLM_AGENT"
+        }
+
+    # ====================================================
+    # NODE 2C → RULE QA
+    # ====================================================
+    def rule_node(self, state: ClaimState):
+
+        qa_result = self.rule_qa.validate(
+            state["claim"],
+            state["dev_result"]
+        )
+
+        return {
+            "qa_result": qa_result,
+            "decision_agent": "RULE_QA_AGENT"
+        }
+
+    # ====================================================
+    # NODE 3 → FINAL
+    # ====================================================
+    def final_node(self, state: ClaimState):
+
+        qa = state["qa_result"]
+
+        qa.setdefault("status", "APPROVED")
+        qa.setdefault("needs_human_approval", False)
+        qa.setdefault("reasoning", "")
+
+        status = qa["status"]
+        needs_human = qa["needs_human_approval"]
+        reasoning = qa.get("reject_reason") or qa.get("reasoning", "")
+
+        if status == "REJECTED":
+            final_status = "REJECTED"
+
+        elif status == "APPROVED_WITH_INVESTIGATION":
+            final_status = "APPROVED_WITH_INVESTIGATION"
+
+        elif needs_human:
+            final_status = "PENDING"
+
+        else:
+            final_status = "APPROVED"
+
+        return {
+            "final_status": final_status,
+            "reject_reason": reasoning
+        }
+
+    # ====================================================
+    # NODE 4 → AUDIT
+    # ====================================================
+    def audit_node(self, state: ClaimState):
+
+        self.audit_agent.log_decision(
+            state["claim"],
+            state["dev_result"],
+            state["qa_result"],
+            state["final_status"],
+            state["decision_agent"]
+        )
+
+        return state
+
+    # ====================================================
+    # BUILD GRAPH
+    # ====================================================
+    def _build_graph(self):
+
+        graph = StateGraph(ClaimState)
+
+        graph.add_node("dev", self.dev_node)
+        graph.add_node("human", self.human_node)
+        graph.add_node("llm_qa", self.llm_node)
+        graph.add_node("rule_qa", self.rule_node)
+        graph.add_node("final", self.final_node)
+        graph.add_node("audit", self.audit_node)
+
+        graph.set_entry_point("dev")
+
+        graph.add_conditional_edges(
+            "dev",
+            self.route_after_dev,
+            {
+                "human": "human",
+                "llm_qa": "llm_qa",
+                "rule_qa": "rule_qa"
+            }
+        )
+
+        graph.add_edge("human", "final")
+        graph.add_edge("llm_qa", "final")
+        graph.add_edge("rule_qa", "final")
+
+        graph.add_edge("final", "audit")
+
+        graph.set_finish_point("audit")
+
+        return graph.compile()
+
+    # ====================================================
+    # PUBLIC METHOD
+    # ====================================================
+    def process_claim(self, claim: Dict):
+
+        result = self.app.invoke({
+            "claim": claim
+        })
+
+        return {
+            "agent_used": result["decision_agent"],
+            "dev_result": result["dev_result"],
+            "qa_result": result["qa_result"],
+            "status": result["final_status"],
+            "risk_level": result["risk_level"],
+            "fraud_score": result["fraud_score"],
+            "reject_reason": result["reject_reason"],
+            "needs_human": result["final_status"] == "PENDING"
+        }

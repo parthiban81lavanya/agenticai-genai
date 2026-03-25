@@ -1,71 +1,56 @@
-#Docker on Cloud GCP:
+# ---------------------------------------
+# Base Image (Lightweight)
+# ---------------------------------------
 FROM python:3.11-slim
 
-# Prevent Python from writing pyc files
+# ---------------------------------------
+# Environment Variables
+# ---------------------------------------
 ENV PYTHONDONTWRITEBYTECODE=1
-
-# Prevent buffering
 ENV PYTHONUNBUFFERED=1
+ENV PORT=8080
 
+# ---------------------------------------
+# Install System Dependencies
+# Required for numpy, pandas, xgboost
+# ---------------------------------------
+RUN apt-get update && apt-get install -y \
+    gcc \
+    g++ \
+    libgomp1 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# ---------------------------------------
+# Set Working Directory
+# ---------------------------------------
 WORKDIR /app
 
+# ---------------------------------------
+# Install Python Dependencies (Layer caching)
+# ---------------------------------------
 COPY requirements.txt .
 
-RUN pip install --upgrade pip
-RUN pip install -r requirements.txt
+RUN pip install --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
 
+# ---------------------------------------
+# Copy Application Code
+# ---------------------------------------
 COPY . .
 
-# App Engine uses 8080, Docker Compose can map it
+# ---------------------------------------
+# Ensure ML model exists
+# ---------------------------------------
+# (Optional but recommended check)
+RUN test -f ml/fraud_model.pkl || echo " Model file missing!"
+
+# ---------------------------------------
+# Expose Port (Cloud Run uses 8080)
+# ---------------------------------------
 EXPOSE 8080
 
-CMD ["gunicorn", "-b", "0.0.0.0:8080", "app:app"]
-
-
-# # Use lightweight Python image
-# #FROM python:3.11-slim
-# FROM python:3.11
-
-# # Environment variables
-# ENV PYTHONDONTWRITEBYTECODE=1
-# ENV PYTHONUNBUFFERED=1
-
-# # Working directory
-# WORKDIR /app
-
-# # Copy requirements and install dependencies
-# COPY requirements.txt .
-# #C:\Anaconda\anaconda3\python.exe -m pip install --upgrade pip setuptools wheel
-# RUN pip install --upgrade pip
-# RUN pip install --no-cache-dir -r requirements.txt
-
-# # Copy project code
-# COPY . /app
-
-# # Expose Flask port
-# EXPOSE 5000
-
-# # Flask environment variables
-# ENV FLASK_APP=app.py
-# ENV FLASK_RUN_HOST=0.0.0.0
-
-# # Run Flask
-# CMD ["flask", "run"]
-
-# # # Base Python environment
-# # FROM python:3.10
-
-# # # Set working directory
-# # WORKDIR /app
-
-# # # Copy project files
-# # COPY . /app
-
-# # # Install dependencies
-# # RUN pip install --no-cache-dir -r requirements.txt
-
-# # # Expose Flask port
-# # EXPOSE 5000
-
-# # # Run application
-# # CMD ["python", "app.py"]
+# ---------------------------------------
+# Run Application (Production)
+# ---------------------------------------
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "4", "--timeout", "120", "app:app"]

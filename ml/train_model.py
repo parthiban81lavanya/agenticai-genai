@@ -1,7 +1,6 @@
 import pandas as pd
 import numpy as np
 import xgboost as xgb
-#import pickle
 import joblib
 import os
 
@@ -16,7 +15,7 @@ np.random.seed(42)
 rows = 5000
 
 # =========================================
-# Generate Synthetic Insurance Data
+# Generate Synthetic Data
 # =========================================
 data = pd.DataFrame({
     "total_claim_amount": np.random.randint(2000, 250000, rows),
@@ -30,7 +29,7 @@ data = pd.DataFrame({
 })
 
 # =========================================
-# Fraud Risk Simulation (Non-linear)
+# Fraud Logic
 # =========================================
 risk_score = (
     (data["total_claim_amount"] / 250000) * 0.35 +
@@ -69,17 +68,14 @@ X = data[FEATURE_COLUMNS]
 y = data["fraud"]
 
 # =========================================
-# Train/Test Split
+# Split
 # =========================================
 X_train, X_test, y_train, y_test = train_test_split(
-    X, y,
-    test_size=0.2,
-    stratify=y,
-    random_state=42
+    X, y, test_size=0.2, stratify=y, random_state=42
 )
 
 # =========================================
-# Hyperparameter Space
+# Hyperparameter Search
 # =========================================
 param_dist = {
     "max_depth": randint(3, 10),
@@ -91,22 +87,15 @@ param_dist = {
     "min_child_weight": randint(1, 10)
 }
 
-# =========================================
-# Base Model
-# =========================================
-base_model = xgb.XGBClassifier(
+model = xgb.XGBClassifier(
     eval_metric="logloss",
-    random_state=42,
-    # use_label_encoder=False
+    random_state=42
 )
 
-# =========================================
-# Stratified K-Fold CV
-# =========================================
 cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
 
-random_search = RandomizedSearchCV(
-    estimator=base_model,
+search = RandomizedSearchCV(
+    model,
     param_distributions=param_dist,
     n_iter=25,
     scoring="roc_auc",
@@ -116,15 +105,9 @@ random_search = RandomizedSearchCV(
     n_jobs=-1
 )
 
-# =========================================
-# Train with Hyperparameter Search
-# =========================================
-random_search.fit(X_train, y_train)
+search.fit(X_train, y_train)
 
-best_model = random_search.best_estimator_
-
-print("\nBest Parameters:")
-print(random_search.best_params_)
+best_model = search.best_estimator_
 
 # =========================================
 # Evaluation
@@ -132,25 +115,42 @@ print(random_search.best_params_)
 y_pred = best_model.predict(X_test)
 y_prob = best_model.predict_proba(X_test)[:, 1]
 
-print("\nClassification Report:\n")
-print(classification_report(y_test, y_pred))
-
-print("ROC-AUC Score:", roc_auc_score(y_test, y_prob))
+print("\nBest Params:", search.best_params_)
+print("\nClassification Report:\n", classification_report(y_test, y_pred))
+print("ROC-AUC:", roc_auc_score(y_test, y_prob))
 
 # =========================================
-# Save Model
+# SAVE MODEL (IMPORTANT FIX)
 # =========================================
 os.makedirs("ml", exist_ok=True)
 
 model_package = {
     "model": best_model,
     "features": FEATURE_COLUMNS,
-    "version": "3.0.0_tuned"
+    "version": "4.0.0_production",
+    "trained_at": str(pd.Timestamp.now())
 }
-# updated for Docker to run. fixed the issues with numpy , pickle issue resolved
-#with open("fraud_model.pkl", "wb") as f:
-#     pickle.dump(model_package, f)
 
-joblib.dump(model_package, "fraud_model.pkl")    
+# SAVE INSIDE ml FOLDER
+joblib.dump(model_package, "ml/fraud_model.pkl")
 
-print("\nTuned fraud model saved successfully.")
+print("\n New Trained Model created and saved at ml/fraud_model.pkl")
+
+# -------------------------------
+# SAVE MODEL (SAFE WAY)
+# -------------------------------
+# best_model.save_model("ml/fraud_model.json")
+
+# # -------------------------------
+# # SAVE METADATA ONLY
+# # -------------------------------
+# model_meta = {
+#     "features": FEATURE_COLUMNS,
+#     "version": "4.0.0_production",
+#     "trained_at": str(pd.Timestamp.now())
+# }
+
+# joblib.dump(model_meta, "ml/fraud_meta.pkl")
+
+# print("\n Model saved at: ml/fraud_model.json")
+# print(" Metadata saved at: ml/fraud_meta.pkl")

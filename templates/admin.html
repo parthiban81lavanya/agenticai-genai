@@ -105,7 +105,7 @@
             <option value="All">All</option>
             <option value="APPROVED">Approved</option>
             <option value="REJECTED">Rejected</option>
-            <option value="PENDING_HUMAN_REVIEW">Manual Review</option>
+            <option value="PENDING">Manual Review</option>
         </select>
     </div>
 
@@ -137,7 +137,7 @@
         {% else %}
 
             {% for claim in all_claims %}
-            <tr data-status="{{ claim.status }}">
+            <tr data-status="{{ claim.status|default('')|upper|trim }}">    
                 <td>{{ claim.id }}</td>
                 <td>₹ {{ claim.total_claim_amount }}</td>
                 <td>{{ (claim.fraud_probability * 100) | round(2) }}%</td>
@@ -199,14 +199,12 @@ function filterStatus(status) {
     let rows = document.querySelectorAll("#claimsTable tbody tr");
 
     rows.forEach(row => {
+        let rowStatus = (row.dataset.status || "").trim().toUpperCase();
+
         if (status === "All") {
             row.style.display = "";
         } else {
-            if (row.dataset.status === status) {
-                row.style.display = "";
-            } else {
-                row.style.display = "none";
-            }
+            row.style.display = (rowStatus === status) ? "" : "none";
         }
     });
 }

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Audit Logs Dashboard</title>
+
+    <style>
+        body {
+            font-family: Arial;
+            background: #f4f6f8;
+            padding: 20px;
+        }
+
+        h2 {
+            margin-bottom: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        th, td {
+            padding: 10px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+        }
+
+        th {
+            background: #2c3e50;
+            color: white;
+        }
+
+        tr:hover {
+            background: #f1f1f1;
+        }
+
+        .HIGH {
+            color: red;
+            font-weight: bold;
+        }
+
+        .MEDIUM {
+            color: orange;
+            font-weight: bold;
+        }
+
+        .LOW {
+            color: green;
+            font-weight: bold;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 20px;
+            color: gray;
+        }
+    </style>
+</head>
+
+<body>
+
+<h2>Audit Logs Dashboard</h2>
+
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Claim ID</th>
+            <th>Customer ID</th>
+            <th>Amount</th>
+            <th>Fraud Score</th>
+            <th>Risk</th>
+            <th>Status</th>
+            <th>Agent</th>
+            <th>Reviewer</th>
+            <th>Reason</th>
+            <th>Created At</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        {% if logs and logs|length > 0 %}
+            {% for log in logs %}
+            <tr>
+                <td>{{ log.id }}</td>
+
+                <td>{{ log.claim_id or "-" }}</td>
+
+                <td>{{ log.customer_id or "-" }}</td>
+
+                <td>{{ log.claim_amount or 0 }}</td>
+
+                <td>
+                    {{ "%.2f"|format(log.fraud_score or 0) }}
+                </td>
+
+                <td class="{{ log.risk_level or 'LOW' }}">
+                    {{ log.risk_level or "LOW" }}
+                </td>
+
+                <td>{{ log.final_status or "-" }}</td>
+
+                <td>{{ log.agent_used or "-" }}</td>
+
+                <td>{{ log.reviewer or "-" }}</td>
+
+                <td>{{ log.qa_reasoning or "-" }}</td>
+
+                <td>
+                    {{ log.created_at.strftime("%Y-%m-%d %H:%M:%S") if log.created_at else "-" }}
+                </td>
+            </tr>
+            {% endfor %}
+        {% else %}
+            <tr>
+                <td colspan="11" class="empty">
+                    No audit logs available
+                </td>
+            </tr>
+        {% endif %}
+    </tbody>
+</table>
+
+</body>
+</html>

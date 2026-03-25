@@ -1,25 +1,7 @@
-import json
-import os
-from datetime import datetime
-
+from db.database import SessionLocal, AuditLog
 
 class AuditAgent:
 
-    reviewer="Admin"
-
-    def __init__(self, log_file="audit_logs.json"):
-        self.log_file = log_file
-
-        # Create log file if it doesn't exist
-        if not os.path.exists(self.log_file):
-            with open(self.log_file, "w") as f:
-                json.dump([], f)
-
-        print("AuditAgent initialized")
-
-    # =====================================================
-    # MAIN AUDIT FUNCTION
-    # =====================================================
     def log_decision(
         self,
         claim,
@@ -27,77 +9,57 @@ class AuditAgent:
         qa_result,
         final_status,
         agent_used,
-        reviewer="Admin"
+        reviewer="System"
     ):
 
-        audit_record = {
-            "timestamp": datetime.now().isoformat(),
-            # "claim_id": claim.get("claim_id"),
-            # "customer_id": claim.get("customer_id"),
-            # "claim_amount": claim.get("claim_amount"),
-
-            # "fraud_score": dev_result.get("fraud_score"),
-            # "risk_level": dev_result.get("risk_level"),
-
-            # "qa_status": qa_result.get("status"),
-            # "qa_reasoning": qa_result.get("reasoning"),
-
-            "claim_id": claim.claim_id,
-            "customer_id": claim.customer_id,
-            "claim_amount": claim.claim_amount,
-            "fraud_score": dev_result.get("fraud_score"),
-            "risk_level": qa_result.get("risk_level"),
-
-                "qa_status": qa_result.get("status"),
-                "qa_reasoning": qa_result.get("reasoning"),
-
-            "agent_used": agent_used,
-            "final_status": final_status,
-
-            "reviewer": reviewer
-        }
-
-        self._write_log(audit_record)
-
-        return audit_record
-
-    # =====================================================
-    # WRITE LOG TO FILE
-    # =====================================================
-    def _write_log(self, record):
+        db = SessionLocal()
 
         try:
-            with open(self.log_file, "r") as f:
-                logs = json.load(f)
+            record = AuditLog(
+                claim_id=getattr(claim, "claim_id", None),
+                customer_id=getattr(claim, "customer_id", None),
+                claim_amount=getattr(claim, "claim_amount", 0),
 
-            logs.append(record)
+                fraud_score=dev_result.get("fraud_score", 0),
+                risk_level=qa_result.get("risk_level", "LOW"),
 
-            with open(self.log_file, "w") as f:
-                json.dump(logs, f, indent=4)
+                qa_status=qa_result.get("status", "UNKNOWN"),
+                qa_reasoning=qa_result.get("reasoning", ""),
 
-            print("Audit log recorded")
+                final_status=final_status,
+                agent_used=agent_used,
+                reviewer=reviewer
+            )
+
+            db.add(record)
+            db.commit()
+
+            print("Audit log saved to DB")
 
         except Exception as e:
-            print("Audit logging failed:", str(e))
+            db.rollback()
+            print(" Audit log failed:", str(e))
 
-    # =====================================================
-    # OPTIONAL: VIEW LOGS
-    # =====================================================
-    def get_all_logs(self):
+        finally:
+            db.close()
+
+    # -----------------------------------
+    # FETCH LOGS
+    # -----------------------------------
+    #def get_logs(self, limit=50):
+    def get_all_logs(self, limit=50):
+
+        db = SessionLocal()
 
         try:
-            with open(self.log_file, "r") as f:
-                logs = json.load(f)
+            logs = (
+                db.query(AuditLog)
+                .order_by(AuditLog.id.desc())
+                .limit(limit)
+                .all()
+            )
+
             return logs
-        except:
-            return []
 
-    # =====================================================
-    # OPTIONAL: CLEAR LOGS
-    # =====================================================
-    def clear_logs(self):
-
-        with open(self.log_file, "w") as f:
-            json.dump([], f)
-
-        print("Audit logs cleared")
+        finally:
+            db.close()
