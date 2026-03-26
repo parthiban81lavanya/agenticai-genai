@@ -1,0 +1,28 @@
+steps:
+#  Build the Docker image for your Python app
+- name: 'gcr.io/cloud-builders/docker'
+  args: ['build', '-t', 'gcr.io/gcphic-projectid/agenticai-genai', '.']
+
+#  Push the Docker image to Google Container Registry
+- name: 'gcr.io/cloud-builders/docker'
+  args: ['push', 'gcr.io/gcphic-projectid/agenticai-genai']
+
+#  Deploy to Cloud Run
+- name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+  entrypoint: 'gcloud'
+  args:
+    - 'run'
+    - 'deploy'
+    - 'agenticai-genai'
+    - '--image'
+    - 'gcr.io/gcphic-projectid/agenticai-genai'
+    - '--region'
+    - 'us-central1'
+    - '--platform'
+    - 'managed'
+    - '--allow-unauthenticated'
+    - '--set-env-vars'
+    - 'DATABASE_URL=postgresql+psycopg2://agenticai_user:agenticai_pass@/claims_db?host=/cloudsql/gcphic-projectid:us-central1:agenticai-db'
+
+images:
+- 'gcr.io/gcphic-projectid/agenticai-genai'
