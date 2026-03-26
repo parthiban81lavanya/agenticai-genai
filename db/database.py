@@ -23,11 +23,11 @@ load_dotenv()
 # ENV VARIABLES
 # ---------------------------------------------------
 DB_USER = os.getenv("DB_USER", "postgres")
-DB_PASS = os.getenv("DB_PASS", "password")  # your local psql password
+DB_PASS = os.getenv("DB_PASS")  # your local psql password
 DB_NAME = os.getenv("DB_NAME", "claims_db")
 
 # Environment: "local", "docker", "gcp"
-ENV = os.getenv("ENV", "local")
+ENV = os.getenv("ENV", "gcp").lower()
 
 INSTANCE_CONNECTION_NAME = os.getenv(
     "INSTANCE_CONNECTION_NAME",
@@ -45,16 +45,23 @@ if DATABASE_URL:
     db_url = DATABASE_URL
     print("Using DATABASE_URL")
 
-elif ENV.lower() == "gcp":
+elif ENV == "gcp":
+    if not DB_PASS:
+        raise ValueError(" DB_PASS not set in Cloud Run")
     # Cloud Run / Cloud SQL
-    db_url = f"postgresql+psycopg2://{DB_USER}:{DB_PASS}@/{DB_NAME}?host=/cloudsql/{INSTANCE_CONNECTION_NAME}"
+    db_url = (
+        f"postgresql+psycopg2://{DB_USER}:{DB_PASS}"
+        f"@/{DB_NAME}?host=/cloudsql/{INSTANCE_CONNECTION_NAME}"
+    )
+    #db_url = f"postgresql+psycopg2://{DB_USER}:{DB_PASS}@/{DB_NAME}?host=/cloudsql/{INSTANCE_CONNECTION_NAME}"
     print("Using Cloud SQL via Unix socket")
 
-elif ENV.lower() == "docker":
+elif ENV == "docker":
     # Docker container connecting to local DB
     db_host = os.getenv("DB_HOST", "host.docker.internal")
     db_port = os.getenv("DB_PORT", "5432")
     db_url = f"postgresql+psycopg2://{DB_USER}:{DB_PASS}@{db_host}:{db_port}/{DB_NAME}"
+    
     print("Using Docker DB")
 
 else:
@@ -63,6 +70,8 @@ else:
     db_port = os.getenv("DB_PORT", "5432")
     db_url = f"postgresql+psycopg2://{DB_USER}:{DB_PASS}@{db_host}:{db_port}/{DB_NAME}"
     print("Using Local DB")
+
+
 
 # ---------------------------------------------------
 # ENGINE
