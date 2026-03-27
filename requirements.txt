@@ -13,9 +13,10 @@ langchain==0.2.14
 langchain-google-genai==1.0.10
 langgraph==0.2.34
 #google-generativeai==0.5.4
-google-generativeai
-#pip install google-generativeai==0.7.2
-#pip show google-generativeai
+#google-generativeai
+#pip install 
+google-generativeai==0.7.2
+
 
 
 # ---------------------------------------

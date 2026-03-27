@@ -1,10 +1,7 @@
 import joblib
 import numpy as np
-
-# Gemini (LangChain)
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain.prompts import ChatPromptTemplate
-
 from dotenv import load_dotenv
 import os
 
@@ -18,7 +15,6 @@ class DevAgent:
         # LOAD ML MODEL
         # -------------------------------
         model_package = joblib.load("ml/fraud_model.pkl")
-
         print("Saved model loaded")
 
         self.model = None
@@ -28,16 +24,13 @@ class DevAgent:
             self.model = model_package
 
         elif isinstance(model_package, dict):
-
             if isinstance(model_package.get("model"), dict):
                 inner = model_package["model"]
                 self.model = inner.get("classifier")
                 self.scaler = inner.get("scaler")
-
             elif hasattr(model_package.get("model"), "predict_proba"):
                 self.model = model_package.get("model")
                 self.scaler = model_package.get("scaler")
-
             elif hasattr(model_package.get("classifier"), "predict_proba"):
                 self.model = model_package.get("classifier")
                 self.scaler = model_package.get("scaler")
@@ -50,12 +43,7 @@ class DevAgent:
         # -------------------------------
         self.llm = ChatGoogleGenerativeAI(
             model="gemini-2.5-flash-lite",
-            #model="gemini-2.5-flash",
-            #model="gemini-1.5-flash-002", 
-            #model="gemini-1.5-flash",        #stable version
-            #model="gemini-1.5-pro-latest", 
             temperature=0,
-            #google_api_key=os.getenv("GEMINI_API_KEY") 
             api_key=os.getenv("GEMINI_API_KEY")
         )
 
@@ -83,32 +71,21 @@ Keep it concise (2-3 lines).
             return claim.get(field)
         return getattr(claim, field)
 
-    # -------------------------------------------------
-    # MAIN FUNCTION (ORCHESTRATOR SAFE)
-    # -------------------------------------------------
+    # -------------------------------
+    # MAIN FUNCTION
+    # -------------------------------
     def evaluate_claim(self, claim):
 
         # Extract features
-        total_claim_amount = self._get(claim, "total_claim_amount")
-        insured_age = self._get(claim, "insured_age")
-        policy_annual_premium = self._get(claim, "policy_annual_premium")
-        incident_severity = self._get(claim, "incident_severity")
-        policy_duration_years = self._get(claim, "policy_duration_years")
-        previous_claims_count = self._get(claim, "previous_claims_count")
-        hospital_risk_score = self._get(claim, "hospital_risk_score")
-        is_emergency = self._get(claim, "is_emergency")
-
         features = np.array([[
-
-            total_claim_amount,
-            insured_age,
-            policy_annual_premium,
-            incident_severity,
-            policy_duration_years,
-            previous_claims_count,
-            hospital_risk_score,
-            is_emergency
-
+            self._get(claim, "total_claim_amount"),
+            self._get(claim, "insured_age"),
+            self._get(claim, "policy_annual_premium"),
+            self._get(claim, "incident_severity"),
+            self._get(claim, "policy_duration_years"),
+            self._get(claim, "previous_claims_count"),
+            self._get(claim, "hospital_risk_score"),
+            self._get(claim, "is_emergency")
         ]])
 
         if self.scaler is not None:
@@ -119,51 +96,62 @@ Keep it concise (2-3 lines).
         )
 
         # -------------------------------
-        # DECISION LOGIC (UNCHANGED)
+        # DECISION LOGIC
         # -------------------------------
         if fraud_probability >= 0.90:
             decision = "REJECT"
             risk_level = "HIGH"
-
         elif fraud_probability >= 0.65:
             decision = "REVIEW"
             risk_level = "MEDIUM"
-
         else:
             decision = "APPROVE"
             risk_level = "LOW"
 
         # -------------------------------
-        # GEMINI LLM REASONING
+        # GEMINI LLM REASONING (conditional)
         # -------------------------------
-        try:
-            llm_input = self.prompt.format(
-                claim=str(claim),
-                fraud_score=fraud_probability,
-                risk_level=risk_level
-            )
+        reasoning = None
 
-            response = self.llm.invoke(llm_input)
-            reasoning = response.content
-            print("dev decision:" , decision)
+        if risk_level in ["MEDIUM", "HIGH"]:
+            try:
+                llm_input = self.prompt.format(
+                    claim=str(claim),
+                    fraud_score=fraud_probability,
+                    risk_level=risk_level
+                )
 
-        except Exception as e:
-            reasoning = f"LLM unavailable: {str(e)}"
+                # Print prompt for debugging
+                print("\n--- LLM Prompt ---")
+                print(llm_input)
+                print("------------------\n")
+
+                response = self.llm.invoke(llm_input)
+                reasoning = response.content
+
+                # Only print if LLM is triggered
+                print(f"Risk Level: {risk_level}")
+                print(f"Reasoning: {reasoning}")
+
+            except Exception as e:
+                reasoning = f"LLM unavailable: {str(e)}"
+                print(f"Risk Level: {risk_level}")
+                print(f"Reasoning: {reasoning}")
 
         # -------------------------------
-        # RETURN (SAFE FOR ORCHESTRATOR)
+        # RETURN
         # -------------------------------
         return {
             "decision": decision,
             "fraud_score": fraud_probability,
             "risk_level": risk_level,
-            "reasoning": reasoning  # extra field (safe)
+            "reasoning": reasoning
         }
 
 
-# -------------------------------------------------
+# -------------------------------
 # TEST
-# -------------------------------------------------
+# -------------------------------
 if __name__ == "__main__":
 
     class DummyClaim:

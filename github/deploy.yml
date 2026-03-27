@@ -18,21 +18,21 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1️⃣ Checkout the repo
+      #  Checkout the repo
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 2️⃣ Authenticate to GCP using the service account JSON key
+      #  Authenticate to GCP using the service account JSON key
       - name: Authenticate to GCP
         uses: google-github-actions/auth@v2
         with:
           credentials_json: '${{ secrets.GCP_SA_KEY }}'
 
-      # 3️⃣ Set up gcloud CLI
+      #  Set up gcloud CLI
       - name: Set up gcloud
         uses: google-github-actions/setup-gcloud@v2
 
-      # 4️⃣ Start Cloud SQL Auth Proxy
+      #  Start Cloud SQL Auth Proxy
       - name: Start Cloud SQL Auth Proxy
         run: |
           curl -o cloud_sql_proxy https://dl.google.com/cloudsql/cloud_sql_proxy.linux.amd64
@@ -40,7 +40,7 @@ jobs:
           ./cloud_sql_proxy -instances=${{ secrets.INSTANCE_CONNECTION_NAME }}=tcp:5432 &
           sleep 5
 
-      # 5️⃣ Test DB connection
+      # Test DB connection
       - name: Test DB connection
         run: |
           echo "Testing connection to Cloud SQL..."
@@ -48,7 +48,7 @@ jobs:
             "host=127.0.0.1 port=5432 dbname=$DB_NAME user=$DB_USER" \
             -c "\l"
 
-      # 6️⃣ Ensure Artifact Registry exists
+      #  Ensure Artifact Registry exists
       - name: Ensure Artifact Registry exists
         run: |
           echo "Checking if Artifact Registry repo $REPO exists..."
@@ -64,14 +64,14 @@ jobs:
             echo "Artifact Registry repo $REPO already exists."
           fi
 
-      # 7️⃣ Build and push Docker image
+      #  Build and push Docker image
       - name: Build & Push Docker
         run: |
           echo "Building and pushing Docker image..."
           gcloud builds submit \
             --tag $REGION-docker.pkg.dev/$PROJECT_ID/$REPO/$SERVICE:latest
 
-      # 8️⃣ Deploy to Cloud Run
+      #  Deploy to Cloud Run
       - name: Deploy to Cloud Run
         run: |
           echo "Deploying $SERVICE to Cloud Run..."

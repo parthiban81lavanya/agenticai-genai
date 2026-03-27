@@ -1,11 +1,20 @@
+substitutions:
+  _PROJECT_ID: gcphic-projectid
+  _REGION: us-central1
+  _SERVICE: agenticai-genai
+  _REPO: agenticai-genai
+  _DB_NAME: claims_db
+  _DB_USER: postgres
+  _DB_PASSWORD: postgres  # replace if different
+
 steps:
 #  Build the Docker image for your Python app
 - name: 'gcr.io/cloud-builders/docker'
-  args: ['build', '-t', 'gcr.io/gcphic-projectid/agenticai-genai', '.']
+  args: ['build', '-t', 'gcr.io/${_PROJECT_ID}/${_SERVICE}', '.']
 
 #  Push the Docker image to Google Container Registry
 - name: 'gcr.io/cloud-builders/docker'
-  args: ['push', 'gcr.io/gcphic-projectid/agenticai-genai']
+  args: ['push', 'gcr.io/${_PROJECT_ID}/${_SERVICE}']
 
 #  Deploy to Cloud Run
 - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
@@ -13,16 +22,16 @@ steps:
   args:
     - 'run'
     - 'deploy'
-    - 'agenticai-genai'
+    - '${_SERVICE}'
     - '--image'
-    - 'gcr.io/gcphic-projectid/agenticai-genai'
+    - 'gcr.io/${_PROJECT_ID}/${_SERVICE}'
     - '--region'
-    - 'us-central1'
+    - '${_REGION}'
     - '--platform'
     - 'managed'
     - '--allow-unauthenticated'
     - '--set-env-vars'
-    - 'DATABASE_URL=postgresql+psycopg2://agenticai_user:agenticai_pass@/claims_db?host=/cloudsql/gcphic-projectid:us-central1:agenticai-db'
+    - 'DATABASE_URL=postgresql+psycopg2://${_DB_USER}:${_DB_PASSWORD}@/${_DB_NAME}?host=/cloudsql/${_PROJECT_ID}:${_REGION}:${_SERVICE}-db'
 
 images:
-- 'gcr.io/gcphic-projectid/agenticai-genai'
+- 'gcr.io/${_PROJECT_ID}/${_SERVICE}'

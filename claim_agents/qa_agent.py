@@ -1,4 +1,6 @@
+import json
 class QAAgent:
+    
 
     # ---------------------------------------
     # SUPPORT DICT + OBJECT (SAFE)
@@ -79,9 +81,20 @@ class QAAgent:
         # ---------------------------------------
         # FINAL RESPONSE (SAFE DEFAULTS)
         # ---------------------------------------
-        return {
+        # return {
+        #     "status": status,
+        #     "risk_level": risk_level,
+        #     "needs_human_approval": needs_human,
+        #     "reasoning": " | ".join(reasoning) if reasoning else "No major QA flags"
+        # }
+        output = {
             "status": status,
             "risk_level": risk_level,
             "needs_human_approval": needs_human,
             "reasoning": " | ".join(reasoning) if reasoning else "No major QA flags"
         }
+
+        print(json.dumps(output, indent=4))
+
+        return output
+    

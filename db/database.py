@@ -238,16 +238,26 @@ class AuditLog(Base, BaseModel):
 
     claim_id = Column(String(50))
     customer_id = Column(String(50))
-
     claim_amount = Column(Float)
 
-    fraud_score = Column(Float)
-    risk_level = Column(String(20))
+ # ---------------------------
+    # DevAgent output
+    # ---------------------------
+    dev_decision = Column(String(20))       # APPROVE / REJECT / REVIEW
+    fraud_score = Column(Float)             # DevAgent fraud probability
+    dev_risk_level = Column(String(20))     # LOW / MEDIUM / HIGH
+    dev_reasoning = Column(Text)            # DevAgent LLM reasoning
 
-    qa_status = Column(String(50))
-    qa_reasoning = Column(Text)
+    # ---------------------------
+    # QAAgent output
+    # ---------------------------
+    qa_status = Column(String(50))          # APPROVED / REJECTED / PENDING
+    qa_risk_level = Column(String(20))      # QA evaluated risk
+    qa_reasoning = Column(Text)             # QA reasoning
 
+    # ---------------------------
+    # Orchestrator / final
+    # ---------------------------
     final_status = Column(String(50))
     agent_used = Column(String(50))
-
     reviewer = Column(String(50), default="System")
